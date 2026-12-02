@@ -1,6 +1,8 @@
-# Tests every change. Pushing a tag like v1.0.0 also publishes the Docker image
-# to ghcr.io/<owner>/<repo>. It can also be run by hand from the Actions tab.
-name: CI and publish
+# Tests every change. A push to main that contains a releasable change (see
+# scripts/next-version.mjs) is tagged with the next version number, gets a GitHub
+# Release, and has its Docker image published to ghcr.io/<owner>/<repo>.
+# Pushing a v* tag by hand, or running the workflow by hand, also publishes.
+name: CI and release
 
 on:
   push:
@@ -11,6 +13,12 @@ on:
 
 permissions:
   contents: read
+
+# One run at a time per branch, so two quick pushes can't pick the same version number.
+# A run waiting behind another may be replaced by a newer one, which then covers both.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   test:
@@ -49,15 +57,77 @@ jobs:
         if: failure()
         run: docker logs check
 
-  publish:
+  # On main only: pick the next version number from the commit messages, and if there is
+  # one, tag it and create the GitHub Release. (A tag made here by the workflow doesn't
+  # start another run, so the publish job below handles it.)
+  release:
     needs: [test, image-check]
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      released: ${{ steps.next.outputs.released }}
+      version: ${{ steps.next.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # all history and tags, to find the latest version
+      - id: next
+        run: node scripts/next-version.mjs
+      - name: Tag and create the GitHub Release
+        if: steps.next.outputs.released == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ steps.next.outputs.version }}" \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
+            --title "v${{ steps.next.outputs.version }}" \
+            --generate-notes
+      - name: Summary
+        run: |
+          if [ "${{ steps.next.outputs.released }}" = "true" ]; then
+            echo "Released v${{ steps.next.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No release: nothing in this push needs one (docs, CI and tests alone don't)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  publish:
+    needs: [test, image-check, release]
+    # The release job is skipped for tags and manual runs, so this can't rely on "needs" alone.
+    if: >-
+      always()
+      && needs.test.result == 'success'
+      && needs.image-check.result == 'success'
+      && (
+        (needs.release.result == 'success' && needs.release.outputs.released == 'true')
+        || startsWith(github.ref, 'refs/tags/v')
+        || github.event_name == 'workflow_dispatch'
+      )
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     steps:
       - uses: actions/checkout@v7
+      - id: version
+        env:
+          RELEASED_VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          VERSION=""
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          elif [ -n "$RELEASED_VERSION" ]; then
+            VERSION="$RELEASED_VERSION"
+          fi
+          if [ -n "$VERSION" ] && ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Tag '$GITHUB_REF_NAME' isn't a version like v1.2.3." >&2
+            exit 1
+          fi
+          echo "full=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "minor=${VERSION%.*}" >> "$GITHUB_OUTPUT"
+          echo "major=${VERSION%%.*}" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
@@ -69,12 +139,14 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}
-          # v1.2.3 publishes 1.2.3, 1.2 and 1, plus "latest". A manual run publishes the branch name.
+          # Version 1.2.3 is published as 1.2.3, 1.2, 1 and latest. A manual run from a branch
+          # publishes under the branch name instead, and leaves latest alone.
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}}
-            type=ref,event=branch
+            type=raw,value=${{ steps.version.outputs.full || 'unused' }},enable=${{ steps.version.outputs.full != '' }}
+            type=raw,value=${{ steps.version.outputs.minor || 'unused' }},enable=${{ steps.version.outputs.full != '' }}
+            type=raw,value=${{ steps.version.outputs.major || 'unused' }},enable=${{ steps.version.outputs.full != '' }}
+            type=raw,value=latest,enable=${{ steps.version.outputs.full != '' }}
+            type=ref,event=branch,enable=${{ steps.version.outputs.full == '' }}
       - uses: docker/build-push-action@v7
         with:
           context: .

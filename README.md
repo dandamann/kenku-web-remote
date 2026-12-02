@@ -287,19 +287,32 @@ server icon and choosing **Copy Server ID**.
 - Soundboard background images only render if Kenku reports them as `http(s)`
   URLs; local file paths are skipped and the button shows its solid colour.
 
-## Publishing a release (maintainers)
+## Releases (maintainers)
 
-A GitHub Actions workflow tests every change and checks that the Docker image starts. Pushing a version tag
-also publishes the image:
+A GitHub Actions workflow tests every change and checks that the Docker image starts. Releases are automatic:
+when you push to `main`, it looks at the commit messages since the latest `vX.Y.Z` tag and, if something
+needs releasing, picks the next version, creates the tag and a GitHub Release, and publishes the image as
+`1.2.3`, `1.2`, `1` and `latest` (no release is made if the tests or image check fail).
 
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
+| Commit message starts with | Effect |
+| --- | --- |
+| `feat:` | New minor version (1.2.3 → 1.3.0) |
+| `fix:`, `perf:`, `refactor:`, `build:`, `revert:`, or no prefix | New patch version (1.2.3 → 1.2.4) |
+| `feat!:` (or any type with `!`), or `BREAKING CHANGE:` on a line of the message body | New major version (1.2.3 → 2.0.0) |
+| `docs:`, `ci:`, `chore:`, `test:`, `style:`, or `[skip release]` anywhere in the message | No release by themselves |
 
-That publishes `ghcr.io/<owner>/<repo>` as `1.0.0`, `1.0`, `1` and `latest`. The first time, the package starts
-private: open it under your GitHub profile's **Packages**, then **Package settings > Change visibility > Public**.
-Pushing to GitHub's registry is free for public images, and so is downloading them, at the time of writing.
+The biggest change since the last tag wins. To see what the next push would do, run
+`node scripts/next-version.mjs --dry-run`.
+
+- **Publishing by hand** still works: push a tag such as `git tag v2.0.0 && git push origin v2.0.0`, or use
+  **Run workflow** in the Actions tab (from a tag, it publishes that version; from a branch, it publishes an
+  image named after the branch).
+- **If a release's image fails to publish**, the tag already exists. In the Actions tab, use **Run workflow** and
+  choose that tag under *Use workflow from*.
+- **Package visibility:** the first published image of a new repository may start private. Check it under your GitHub
+  profile's **Packages** (package settings > change visibility). Pushing to GitHub's registry is free for public images,
+  and so is downloading them, at the time of writing.
+- A wrong release can't be undone automatically: delete the tag and GitHub Release by hand.
 
 ## Licence
 
