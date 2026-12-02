@@ -20,10 +20,6 @@ services:
       # (e.g. /home/me/Music/Sounds). Comma-separate several names for the same
       # folder (e.g. /home/... and /var/home/...). Leave empty to disable.
       SOUNDS_PREFIX: "${SOUNDS_PREFIX:-}"
-      # Optional: Upstash Redis for the stream overlay's recent plays. Without it they're
-      # kept in memory and cleared on restart, which is fine for a single container.
-      KV_REST_API_URL: "${KV_REST_API_URL:-}"
-      KV_REST_API_TOKEN: "${KV_REST_API_TOKEN:-}"
       # Optional: address of the Bardic Inspiration app, linked from a bottom bar.
       BARDIC_URL: "${BARDIC_URL:-}"
     volumes:

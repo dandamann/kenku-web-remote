@@ -51,7 +51,6 @@ KENKU_URL=http://127.0.0.1:3333 npm start
 | `SOUNDS_PREFIX` | _(off)_                         | The sounds folder as Kenku reports it, e.g. `/home/me/Music/Sounds`. Comma-separate several names for the same folder. Enables in-browser previews. |
 | `SOUNDS_HOST_PATH` | `./sounds`                    | Where that folder is mounted on the Docker host. Mounted read-only at `/sounds`. |
 | `BARDIC_URL` | _(off)_                          | Full `http(s)://` address of a Bardic Inspiration app. Shows a bottom bar linking to it. |
-| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | _(off)_ | Upstash Redis for the overlay's recent plays. Without them they're kept in memory. |
 | `PORT`      | `8787`                             | Port the web app listens on.            |
 | `HOST`      | `0.0.0.0`                          | Interface the web app binds to.         |
 
@@ -78,11 +77,9 @@ not stops, previews or failures.
 Colours are hex **without** `#` (3, 4, 6 or 8 digits), or a name such as `green`. Combine options with
 `&`, e.g. `/embed?count=5&seconds=20`. The overlay reloads itself when a new version is deployed.
 
-Recent plays are kept in memory by default, which is enough for one container. They're cleared when
-it restarts, which doesn't matter for an overlay. To keep them across restarts, set
-`KV_REST_API_URL` and `KV_REST_API_TOKEN` (or the `UPSTASH_REDIS_REST_*` names) for an Upstash Redis
-database. The newest 20 plays are kept for up to an hour, under the key `kenku:activity` (change it with `ACTIVITY_KEY`).
-Each open overlay reads Redis at most once a second, shared between overlays.
+Recent plays are kept in the server's memory (the newest 20), so they're cleared when the
+container restarts. That doesn't matter for an overlay, which only shows the last few seconds.
+This works with a single container; running several copies would give each its own list.
 
 ## Favourites
 

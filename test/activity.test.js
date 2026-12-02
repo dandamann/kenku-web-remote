@@ -16,50 +16,12 @@ test("cleanText keeps one tidy line and a fallback", () => {
 });
 
 test("memory store keeps the newest events first, capped", async () => {
-  const store = createActivityStore({});
+  const store = createActivityStore();
   assert.equal(store.kind, "memory");
   for (let i = 0; i < MAX_EVENTS + 5; i++) await store.add(newEvent(`p${i}`, "s", i));
   const events = await store.recent();
   assert.equal(events.length, MAX_EVENTS);
   assert.equal(events[0].who, `p${MAX_EVENTS + 4}`);
-});
-
-test("redis store sends the right commands and shares reads", async (t) => {
-  const real = globalThis.fetch;
-  t.after(() => { globalThis.fetch = real; });
-  let list = [];
-  const calls = [];
-  globalThis.fetch = async (url, init) => {
-    const [cmd, ...args] = JSON.parse(init.body);
-    calls.push([url, init.headers.Authorization, cmd, args]);
-    if (cmd === "EVAL") list = [args[3], ...list].slice(0, Number(args[4]));
-    return { ok: true, json: async () => ({ result: cmd === "LRANGE" ? list : 1 }) };
-  };
-  const store = createActivityStore({ KV_REST_API_URL: "https://r.example", KV_REST_API_TOKEN: "tok", ACTIVITY_KEY: "k" });
-  assert.equal(store.kind, "redis");
-  await store.add(newEvent("Dan", "Fireball", 1));
-  assert.equal(calls[0][0], "https://r.example");
-  assert.equal(calls[0][1], "Bearer tok");
-  assert.equal(calls[0][3][2], "k");
-  const [first, second] = await Promise.all([store.recent(), store.recent()]);
-  assert.equal(first[0].who, "Dan");
-  assert.equal(calls.filter((c) => c[2] === "LRANGE").length, 1, "two overlays, one Redis read");
-  await store.add(newEvent("Sam", "Airhorn", 2));
-  assert.equal((await store.recent())[0].who, "Sam", "a new play is visible straight away");
-  assert.equal(createActivityStore({ UPSTASH_REDIS_REST_URL: "u", UPSTASH_REDIS_REST_TOKEN: "t" }).kind, "redis");
-});
-
-test("redis store skips damaged entries and does not cache failures", async (t) => {
-  const real = globalThis.fetch;
-  t.after(() => { globalThis.fetch = real; });
-  let fail = true;
-  globalThis.fetch = async () => (fail
-    ? { ok: false, status: 500, json: async () => ({ error: "boom" }) }
-    : { ok: true, json: async () => ({ result: ["not json", JSON.stringify({ id: "a", who: "Dan", sound: "s", at: 1 })] }) });
-  const store = createActivityStore({ KV_REST_API_URL: "u", KV_REST_API_TOKEN: "t" });
-  await assert.rejects(store.recent(), /Redis error/);
-  fail = false;
-  assert.deepEqual((await store.recent()).map((e) => e.who), ["Dan"]);
 });
 
 // The real server, with a stand-in for Kenku FM.
@@ -79,7 +41,7 @@ test("plays are recorded by the server", async (t) => {
   await once(probe, "close");
 
   const child = spawn(process.execPath, ["server.js"], {
-    env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", KENKU_URL: `http://127.0.0.1:${kenku.address().port}`, KV_REST_API_URL: "", KV_REST_API_TOKEN: "" },
+    env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", KENKU_URL: `http://127.0.0.1:${kenku.address().port}` },
     stdio: "ignore",
   });
   t.after(() => { child.kill(); kenku.close(); });
