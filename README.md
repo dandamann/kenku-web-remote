@@ -29,18 +29,38 @@ talks to Kenku, the phone only talks to the container.
 ## Quick start
 
 1. [Enable the remote in Kenku FM](#prerequisites-enable-the-kenku-remote) and note your computer's LAN IP.
-2. On the machine that will run the app:
+2. On the machine that will run the app, make a folder and download the compose file into it:
 
    ```bash
-   git clone https://github.com/dandamann/kenku-web-remote.git
-   cd kenku-web-remote
-   echo 'KENKU_URL=http://192.168.1.20:3333' > .env   # your Kenku machine's address
-   docker compose up -d --build
+   mkdir kenku-web-remote && cd kenku-web-remote
+   curl -fsSLO https://raw.githubusercontent.com/dandamann/kenku-web-remote/main/docker-compose.yml
    ```
 
-3. Open `http://<that-machine>:8787` on your phone.
+3. Tell it where Kenku is, then start it:
 
-`KENKU_URL` is the only setting you must change. The rest are in [Configuration](#configuration).
+   ```bash
+   echo 'KENKU_URL=http://192.168.1.20:3333' > .env   # your Kenku machine's address
+   docker compose up -d
+   ```
+
+4. Open `http://<that-machine>:8787` on your phone.
+
+`KENKU_URL` is the only setting you must change. The rest are in [Configuration](#configuration). Add them as
+extra lines in the same `.env` file, for example `SOUNDBOARDS=Combat,Ambience`. (To change the port, edit the
+`ports:` line in `docker-compose.yml`, e.g. `"9000:8787"`.)
+
+The image is published to GitHub Container Registry, built for both `amd64` and `arm64` (e.g. a Raspberry Pi).
+`docker-compose.yml` uses `:latest`. To stay on a version, use a number such as `:1.2`. To update, pull the new
+image and restart (`docker compose pull && docker compose up -d`; in Portainer, re-deploy the stack with
+*Re-pull image* on).
+
+**To build from source instead** (for example to try your own changes), clone the repo and run:
+
+```bash
+git clone https://github.com/dandamann/kenku-web-remote.git
+cd kenku-web-remote
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+```
 
 ## Prerequisites: enable the Kenku remote
 
@@ -55,7 +75,7 @@ talks to Kenku, the phone only talks to the container.
 ## Run in Portainer
 
 1. In Portainer create a **Stack** and paste the contents of
-   [`docker-compose.yml`](./docker-compose.yml) (or point it at this Git repo).
+   [`docker-compose.yml`](./docker-compose.yml) (or point it at this Git repo). It pulls the published image.
 2. Set the `KENKU_URL` environment variable to your computer's Kenku address,
    e.g. `http://192.168.1.20:3333`.
    - If Kenku runs on the **same host** as Docker, the default
@@ -266,6 +286,20 @@ server icon and choosing **Copy Server ID**.
   those aren't wired up here yet, but the proxy pattern extends to them easily.
 - Soundboard background images only render if Kenku reports them as `http(s)`
   URLs; local file paths are skipped and the button shows its solid colour.
+
+## Publishing a release (maintainers)
+
+A GitHub Actions workflow tests every change and checks that the Docker image starts. Pushing a version tag
+also publishes the image:
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+That publishes `ghcr.io/<owner>/<repo>` as `1.0.0`, `1.0`, `1` and `latest`. The first time, the package starts
+private: open it under your GitHub profile's **Packages**, then **Package settings > Change visibility > Public**.
+Pushing to GitHub's registry is free for public images, and so is downloading them, at the time of writing.
 
 ## Licence
 

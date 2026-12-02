@@ -1,8 +1,8 @@
 services:
   kenku-web-remote:
-    build: .
-    # If you push the image to a registry instead of building in Portainer,
-    # replace `build: .` above with e.g. `image: ghcr.io/dandamann/kenku-web-remote:latest`.
+    # The published image. Use a version such as `:1.2` instead of `:latest` to stay on it,
+    # or see docker-compose.build.yml to build from this source instead.
+    image: ghcr.io/dandamann/kenku-web-remote:latest
     container_name: kenku-web-remote
     restart: unless-stopped
     ports:
