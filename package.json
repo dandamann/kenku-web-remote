@@ -1,7 +1,12 @@
 {
   "name": "kenku-web-remote",
   "version": "1.0.0",
-  "description": "Mobile web remote for the Kenku FM soundboard",
+  "description": "Mobile web remote for the Kenku FM soundboard, with a stream overlay and optional Discord login",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dandamann/kenku-web-remote.git"
+  },
   "type": "module",
   "main": "server.js",
   "scripts": {

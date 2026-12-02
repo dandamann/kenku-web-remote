@@ -1,14 +1,46 @@
 # kenku-web-remote
 
-A mobile web remote for the [Kenku FM](https://www.kenku.fm/) soundboard. Host it
-on your LAN (e.g. in Portainer), open it on your phone, and tap your soundboard
-buttons during a session. Shows what's currently playing, tap again to stop a
-sound, and a **Stop all** button to kill everything at once.
+A mobile web remote for the [Kenku FM](https://www.kenku.fm/) soundboard. Run it on your home
+network, open it on your phone, and tap your soundboard buttons during a session.
+
+> **Unofficial.** This is a community project. It isn't made by, affiliated with or endorsed by
+> Kenku FM or Discord.
+
+## Features
+
+- **Soundboard buttons on your phone:** tap to play, tap again to stop, and **Stop all**. The sound
+  that's playing is highlighted.
+- **Favourites:** star the sounds you use most to get a quick row at the top.
+- **Previews:** audition a sound in your own browser without playing it for the table (needs a little setup).
+- **Stream overlay for OBS:** `/embed` shows who played which sound, with options for colours, count and timing.
+- **Discord login (optional):** players log in with Discord, the overlay shows their server nickname and picture,
+  and you can limit the soundboard to the members of one Discord server.
+- **No database:** a single small Node container, with no packages to install beyond Fastify.
+
+> **Read this before putting it on the internet.** By default there is **no login**: anyone who can
+> reach the app can play and stop your sounds. That's fine on a home network. If you share it outside
+> your network, for example through a tunnel, set up [Discord login](#discord-login-optional) first.
 
 The app is a tiny Node/Fastify server that serves a mobile-first web UI **and
 proxies** to Kenku FM's remote API. The proxy matters: Kenku's remote server
 sends no CORS headers, so a phone browser can't call it directly — the container
 talks to Kenku, the phone only talks to the container.
+
+## Quick start
+
+1. [Enable the remote in Kenku FM](#prerequisites-enable-the-kenku-remote) and note your computer's LAN IP.
+2. On the machine that will run the app:
+
+   ```bash
+   git clone https://github.com/dandamann/kenku-web-remote.git
+   cd kenku-web-remote
+   echo 'KENKU_URL=http://192.168.1.20:3333' > .env   # your Kenku machine's address
+   docker compose up -d --build
+   ```
+
+3. Open `http://<that-machine>:8787` on your phone.
+
+`KENKU_URL` is the only setting you must change. The rest are in [Configuration](#configuration).
 
 ## Prerequisites: enable the Kenku remote
 
@@ -40,6 +72,7 @@ talks to Kenku, the phone only talks to the container.
 npm install
 KENKU_URL=http://127.0.0.1:3333 npm start
 # open http://localhost:8787
+npm test   # runs the tests; no Kenku or Discord needed
 ```
 
 ## Configuration
@@ -50,9 +83,11 @@ KENKU_URL=http://127.0.0.1:3333 npm start
 | `SOUNDBOARDS` | _(all)_                          | Comma-separated soundboard titles to show, e.g. `Combat,Ambience`. Case-insensitive; unset shows everything. |
 | `SOUNDS_PREFIX` | _(off)_                         | The sounds folder as Kenku reports it, e.g. `/home/me/Music/Sounds`. Comma-separate several names for the same folder. Enables in-browser previews. |
 | `SOUNDS_HOST_PATH` | `./sounds`                    | Where that folder is mounted on the Docker host. Mounted read-only at `/sounds`. |
-| `BARDIC_URL` | _(off)_                          | Full `http(s)://` address of a Bardic Inspiration app. Shows a bottom bar linking to it. |
+| `BARDIC_URL` | _(off)_                          | Full `http(s)://` address of another app to link to from a bottom bar. (It was written for a Bardic Inspiration tracker.) |
 | `PORT`      | `8787`                             | Port the web app listens on.            |
 | `HOST`      | `0.0.0.0`                          | Interface the web app binds to.         |
+
+Discord login has its own settings, listed in [Discord login](#discord-login-optional).
 
 ## Stream overlay (OBS)
 
@@ -186,6 +221,9 @@ server; no special permissions are needed.
 DISCORD_BOT_TOKEN=... DISCORD_GUILD_ID=... npm run export-discord-sounds
 ```
 
+(This script's `DISCORD_GUILD_ID` is separate from the login setting of the same name. It's only read when you
+run the script, so you can use a different server here.)
+
 Sounds that have a Discord emoji are named like `Airhorn 📯.mp3`. The web remote
 shows a trailing emoji in a sound's title large on its button, with the name as
 the label, so you can also add one by hand by editing the title in Kenku.
@@ -215,13 +253,20 @@ server icon and choosing **Copy Server ID**.
   `ENOTFOUND`/timeout = wrong IP or blocked.
 - **Changes not showing on the phone.** The browser caches `app.js`/`styles.css`.
   Hard-refresh (pull-to-refresh, or close and reopen the tab) after redeploying.
+  If the app is behind **Cloudflare**, its *Browser Cache TTL* can make browsers keep scripts for up to
+  4 hours, whatever this app asks for. In the Cloudflare dashboard, go to **Caching > Configuration** and set it
+  to **Respect Existing Headers**. This also affects an OBS overlay that doesn't pick up an update.
 
 ## Notes & limitations
 
 - **No auth unless you set up Discord login** (see above). Without it, anyone who can reach the app can control your
-  soundboard. That's fine for a home network; don't expose port 8787 to the
-  internet.
+  soundboard. That's fine for a home network; don't expose port 8787 to the internet unless login is on
+  and required, and serve it over HTTPS.
 - **Soundboard only.** Kenku also exposes playlist (background music) endpoints;
   those aren't wired up here yet, but the proxy pattern extends to them easily.
 - Soundboard background images only render if Kenku reports them as `http(s)`
   URLs; local file paths are skipped and the button shows its solid colour.
+
+## Licence
+
+[MIT](./LICENSE)
