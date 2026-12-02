@@ -11,6 +11,11 @@
   --radius: 14px;
 }
 
+/* Without this, any rule that sets "display" (like .who or .account) overrides the hidden attribute. */
+[hidden] {
+  display: none !important;
+}
+
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
