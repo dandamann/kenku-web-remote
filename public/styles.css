@@ -78,6 +78,7 @@ body:has(.app-switcher:not([hidden])) {
   box-shadow: 0 0 10px rgba(255, 92, 114, 0.7);
 }
 
+.copy-overlay,
 .stop-all {
   border: 1px solid #3a3652;
   background: var(--panel-hi);
@@ -303,4 +304,9 @@ body:has(.app-switcher:not([hidden])) {
   color: var(--text);
   font: inherit;
   font-size: 1rem; /* 16px stops iOS zooming in on focus */
+}
+
+.copy-overlay {
+  min-width: 44px;
+  min-height: 40px;
 }

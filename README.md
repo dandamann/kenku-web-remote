@@ -65,6 +65,9 @@ browser, so each person enters it once per device. Without a name, plays show as
 Names aren't verified, so anyone can type any name. Only plays that Kenku accepted are shown,
 not stops, previews or failures.
 
+The **🔗** button in the header copies the overlay link. Over plain HTTP (other than localhost),
+browsers block copying, so the link is shown in a box to copy by hand.
+
 | URL | Result |
 | --- | --- |
 | `/embed` | The last 3 plays, each shown for 10 seconds |

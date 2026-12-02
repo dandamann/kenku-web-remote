@@ -37,6 +37,24 @@ function toast(msg, isError = false) {
   toastTimer = setTimeout(() => toastEl.classList.remove("show"), 3200);
 }
 
+// Copies the OBS overlay address. Browsers only allow clipboard access on HTTPS or
+// localhost, so elsewhere (e.g. http://192.168.x.x) the link is shown to copy by hand.
+const copyOverlayBtn = document.getElementById("copyOverlay");
+let copiedTimer;
+copyOverlayBtn.addEventListener("click", async () => {
+  const link = new URL("/embed", location.origin).href;
+  try {
+    await navigator.clipboard.writeText(link);
+  } catch {
+    prompt("Copy this overlay link:", link);
+    return;
+  }
+  copyOverlayBtn.textContent = "✓";
+  toast("Overlay link copied");
+  clearTimeout(copiedTimer);
+  copiedTimer = setTimeout(() => (copyOverlayBtn.textContent = "🔗"), 1500);
+});
+
 function setOnline(ok) {
   statusEl.classList.toggle("ok", ok);
   statusEl.classList.toggle("bad", !ok);
