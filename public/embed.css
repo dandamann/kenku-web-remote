@@ -17,3 +17,4 @@ li.ending { opacity: 0; }
 .sound { overflow-wrap: anywhere; }
 #message { display: inline-block; margin: 0 0 8px; padding: 8px 12px; background: var(--card); border-radius: 8px; }
 @keyframes in { from { opacity: 0; transform: translateX(-16px); } }
+.avatar { width: 32px; height: 32px; border-radius: 50%; align-self: center; flex: none; }

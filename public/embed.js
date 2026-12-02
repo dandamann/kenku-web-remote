@@ -8,6 +8,7 @@ const SHOW_MS = number('seconds', 10, 1, 300) * 1000; // how long each play stay
 const COUNT = Math.floor(number('count', 3, 1, 10)); // how many at once
 const POLL_MS = number('refresh', 2, 1, 60) * 1000;
 const FADE_MS = 700;
+const SHOW_AVATARS = params.get('avatars') !== 'off'; // Discord pictures, when people logged in
 
 // ?background= colours the page and ?card= the box behind each play.
 // Hex works without "#", which would otherwise cut the address short.
@@ -48,6 +49,15 @@ function render() {
     let li = rows.get(e.id);
     if (!li) {
       li = document.createElement('li');
+      if (SHOW_AVATARS && e.avatar) {
+        const img = document.createElement('img');
+        img.className = 'avatar';
+        img.alt = '';
+        img.referrerPolicy = 'no-referrer';
+        img.onerror = () => img.remove();
+        img.src = e.avatar;
+        li.append(img);
+      }
       li.append(el('span', 'who', e.who), el('span', 'verb', 'played'), el('span', 'sound', e.sound));
       rows.set(e.id, li);
     }

@@ -67,6 +67,7 @@ async function api(pathname, init) {
   if (!res.ok) {
     const err = new Error(body.message || res.statusText);
     err.body = body;
+    err.status = res.status;
     throw err;
   }
   return body;
@@ -207,6 +208,22 @@ function renderBoards() {
   applyPreviewClasses();
 }
 
+// Shown instead of the sounds when the server needs a login the browser doesn't have.
+let allowed = true;
+function showLogin(message) {
+  allowed = false;
+  stopPolling();
+  setOnline(false);
+  const text = document.createElement("p");
+  text.className = "empty";
+  text.textContent = message || "Log in with Discord to use the soundboard.";
+  const button = document.createElement("a");
+  button.className = "login-btn";
+  button.href = "/auth/discord";
+  button.textContent = "Log in with Discord";
+  boardsEl.replaceChildren(text, button);
+}
+
 async function loadBoards() {
   try {
     const data = await api("/api/soundboard");
@@ -216,6 +233,7 @@ async function loadBoards() {
     lastData = data;
     renderBoards();
   } catch (err) {
+    if (err.status === 401) return showLogin("Your login has expired. Please log in again.");
     setOnline(false);
     boardsEl.innerHTML = `<p class="empty">${escapeHtml(
       err.body?.message || err.message
@@ -316,6 +334,7 @@ async function toggle(id) {
     applyPlayingClasses();
     refreshPlayback();
   } catch (err) {
+    if (err.status === 401) return showLogin("Your login has expired. Please log in again.");
     setOnline(false);
     toast(err.body?.message || err.message, true);
   } finally {
@@ -330,7 +349,8 @@ async function refreshPlayback() {
     setOnline(true);
     playing = new Set((data.sounds || []).map((s) => s.id));
     applyPlayingClasses();
-  } catch {
+  } catch (err) {
+    if (err.status === 401) return showLogin("Your login has expired. Please log in again.");
     setOnline(false);
   }
 }
@@ -353,6 +373,7 @@ async function stopAll() {
     applyPlayingClasses();
     refreshPlayback();
   } catch (err) {
+    if (err.status === 401) return showLogin("Your login has expired. Please log in again.");
     toast(err.body?.message || err.message, true);
   } finally {
     stopAllBtn.disabled = false;
@@ -384,13 +405,48 @@ function stopPolling() {
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     stopPolling();
-  } else {
+  } else if (allowed) {
     loadBoards();
     startPolling();
   }
 });
 
+const LOGIN_MESSAGES = {
+  denied: "Discord login was cancelled.",
+  notmember: "That Discord account isn't in the server this soundboard is for.",
+  state: "That login link was out of date. Please try again.",
+  error: "Discord couldn't be reached. Please try again.",
+};
+
+// Shows who is playing, or how to log in. Returns false if the soundboard
+// can't be used until the person logs in.
+function showAccount({ login, user }) {
+  document.getElementById("account").hidden = !user;
+  document.getElementById("loginBtn").hidden = Boolean(user) || !login.enabled || login.required;
+  // The typed name is only for when nobody is logged in and playing without a login is allowed.
+  document.getElementById("whoRow").hidden = Boolean(user) || login.required;
+  if (user) {
+    document.getElementById("accountName").textContent = user.name;
+    const avatar = document.getElementById("accountAvatar");
+    avatar.hidden = !user.avatar;
+    if (user.avatar) avatar.src = user.avatar;
+  }
+  return !(login.required && !user);
+}
+
+document.getElementById("logout").addEventListener("click", async () => {
+  try {
+    await api("/auth/logout", { method: "POST" });
+  } catch {
+    // Reloading shows the real state either way.
+  }
+  location.reload();
+});
+
 async function init() {
+  const reason = new URLSearchParams(location.search).get("login");
+  if (reason) history.replaceState(null, "", location.pathname); // so a reload doesn't repeat it
+
   try {
     const config = await api("/api/config");
     previewsEnabled = Boolean(config.previews);
@@ -403,6 +459,16 @@ async function init() {
   } catch {
     // Previews stay off; loadBoards reports the connection problem itself.
   }
+
+  try {
+    if (!showAccount(await api("/api/me"))) {
+      showLogin(LOGIN_MESSAGES[reason]);
+      return;
+    }
+  } catch {
+    // Without login information, carry on: the server answers 401 if one is needed.
+  }
+  if (reason) toast(LOGIN_MESSAGES[reason] || "Login failed.", true);
   loadBoards();
   startPolling();
 }

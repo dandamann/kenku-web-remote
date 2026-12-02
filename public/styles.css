@@ -310,3 +310,33 @@ body:has(.app-switcher:not([hidden])) {
   min-width: 44px;
   min-height: 40px;
 }
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.account strong { color: var(--text); }
+.account img { width: 28px; height: 28px; border-radius: 50%; }
+.account .link {
+  margin-left: auto;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
+.login-btn {
+  display: inline-block;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: #5865f2; /* Discord's blue */
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+}
+.boards .login-btn { display: table; margin: 0 auto; }

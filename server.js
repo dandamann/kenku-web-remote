@@ -6,6 +6,19 @@ import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
 
 import { createActivityStore, newEvent } from "./lib/activity.js";
+import {
+  SESSION_COOKIE,
+  STATE_COOKIE,
+  authorizeUrl,
+  cookieHeader,
+  exchangeCode,
+  identify,
+  loadAuthConfig,
+  newState,
+  readCookie,
+  signSession,
+  verifySession,
+} from "./lib/auth.js";
 import { repairOpusTimestamps } from "./lib/opus.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -39,9 +52,32 @@ const SOUNDS_DIR = process.env.SOUNDS_DIR || "/sounds";
 // Optional address of the Bardic Inspiration app, linked from a bottom bar.
 const BARDIC_URL = /^https?:\/\//i.test(process.env.BARDIC_URL || "") ? process.env.BARDIC_URL : null;
 
+let auth;
+try {
+  auth = loadAuthConfig();
+} catch (err) {
+  console.error(`Configuration error: ${err.message}`);
+  process.exit(1);
+}
+
 const fastify = Fastify({ logger: true });
 const activity = createActivityStore();
 
+// Who is logged in (null if nobody, or if login isn't set up).
+function sessionOf(req) {
+  return auth.enabled ? verifySession(readCookie(req.headers.cookie, SESSION_COOKIE), auth.secret) : null;
+}
+
+// With REQUIRE_LOGIN, the soundboard itself needs a login. The page, the overlay
+// and /api/activity stay public: the page has to be able to show the login button,
+// and OBS can't log in.
+fastify.addHook("onRequest", async (req, reply) => {
+  const path = req.url.split("?")[0];
+  const protectedPath = path.startsWith("/api/soundboard") || path.startsWith("/api/audio");
+  if (auth.required && protectedPath && !sessionOf(req)) {
+    return reply.status(401).send({ message: "Log in with Discord to use the soundboard." });
+  }
+});
 fastify.register(fastifyStatic, {
   root: path.join(__dirname, "public"),
 });
@@ -72,10 +108,58 @@ async function kenku(pathname, init) {
 }
 
 fastify.get("/api/config", async () => ({
-  kenkuUrl: KENKU_URL,
   previews: SOUNDS_PREFIXES.length > 0,
   bardicUrl: BARDIC_URL,
 }));
+
+// ---- Discord login ----
+
+const authCookie = (name, value, maxAge) => cookieHeader(name, value, { maxAge, secure: auth.secureCookies });
+
+fastify.get("/api/me", async (req, reply) => {
+  reply.header("cache-control", "no-store");
+  const session = sessionOf(req);
+  return {
+    login: { enabled: auth.enabled, required: auth.required, members: Boolean(auth.guildId) },
+    user: session ? { name: session.name, avatar: session.avatar } : null,
+  };
+});
+
+if (auth.enabled) {
+  fastify.get("/auth/discord", async (_req, reply) => {
+    const state = newState();
+    return reply
+      .header("set-cookie", authCookie(STATE_COOKIE, state, 600))
+      .redirect(authorizeUrl(auth, state));
+  });
+
+  fastify.get("/auth/discord/callback", async (req, reply) => {
+    // Always ends back on the main page, with ?login=<reason> when it didn't work.
+    const done = (reason, session) => {
+      const cookies = [authCookie(STATE_COOKIE, "", 0)];
+      if (session) cookies.push(authCookie(SESSION_COOKIE, session, auth.sessionSeconds));
+      return reply.header("set-cookie", cookies).redirect(reason ? `/?login=${reason}` : "/");
+    };
+    const { code, state, error } = req.query;
+    const expected = readCookie(req.headers.cookie, STATE_COOKIE);
+    if (!expected || state !== expected) return done("state"); // not a login we started
+    if (error || typeof code !== "string") return done("denied");
+    try {
+      const user = await identify(auth, await exchangeCode(auth, code));
+      if (!user) return done("notmember");
+      const exp = Math.floor(Date.now() / 1000) + auth.sessionSeconds;
+      return done(null, signSession({ ...user, exp }, auth.secret));
+    } catch (err) {
+      req.log.error(err, "Discord login failed");
+      return done("error");
+    }
+  });
+
+  // POST, so another website can't log people out with a link.
+  fastify.post("/auth/logout", async (_req, reply) =>
+    reply.header("set-cookie", authCookie(SESSION_COOKIE, "", 0)).send({ ok: true }),
+  );
+}
 
 fastify.get("/api/soundboard", async (_req, reply) => {
   const { status, body } = await kenku("/v1/soundboard");
@@ -105,8 +189,8 @@ async function soundTitle(id) {
   return titleCache.titles.get(id);
 }
 
-async function recordPlay(id, who) {
-  await activity.add(newEvent(who, await soundTitle(id)));
+async function recordPlay(id, who, avatar) {
+  await activity.add(newEvent(who, await soundTitle(id), Date.now(), avatar));
 }
 
 fastify.put("/api/soundboard/play", async (req, reply) => {
@@ -117,7 +201,9 @@ fastify.put("/api/soundboard/play", async (req, reply) => {
   // Only plays that Kenku accepted count. Recording happens after the reply is
   // queued, so a slow or broken store never delays a sound.
   if (status < 300) {
-    recordPlay(req.body?.id, req.body?.who).catch((err) => req.log.error(err, "could not record play"));
+    // A Discord login decides the name. The typed name is only for when nobody is logged in.
+    const session = sessionOf(req);
+    recordPlay(req.body?.id, session ? session.name : req.body?.who, session?.avatar).catch((err) => req.log.error(err, "could not record play"));
   }
   reply.status(status).send(body);
 });
@@ -211,5 +297,5 @@ fastify.listen({ port: PORT, host: HOST }, (err, address) => {
     fastify.log.error(err);
     process.exit(1);
   }
-  fastify.log.info(`kenku-web-remote serving on ${address}, proxying to ${KENKU_URL} (activity stored in ${activity.kind})`);
+  fastify.log.info(`kenku-web-remote serving on ${address}, proxying to ${KENKU_URL} (activity stored in ${activity.kind}, Discord login ${auth.enabled ? (auth.required ? "required" : "optional") : "off"})`);
 });

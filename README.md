@@ -76,6 +76,7 @@ browsers block copying, so the link is shown in a box to copy by hand.
 | `/embed?refresh=1` | Check for new plays every second (default 2, up to 60) |
 | `/embed?background=00ff00` | Page colour (transparent by default) |
 | `/embed?card=000000cc` | Colour of the box behind each play |
+| `/embed?avatars=off` | Hide Discord pictures (shown only for logged-in players) |
 
 Colours are hex **without** `#` (3, 4, 6 or 8 digits), or a name such as `green`. Combine options with
 `&`, e.g. `/embed?count=5&seconds=20`. The overlay reloads itself when a new version is deployed.
@@ -83,6 +84,44 @@ Colours are hex **without** `#` (3, 4, 6 or 8 digits), or a name such as `green`
 Recent plays are kept in the server's memory (the newest 20), so they're cleared when the
 container restarts. That doesn't matter for an overlay, which only shows the last few seconds.
 This works with a single container; running several copies would give each its own list.
+
+## Discord login (optional)
+
+With Discord login, people click **Log in with Discord** and the overlay shows their server nickname
+(and picture) instead of a name they typed. It can also keep strangers out of the soundboard.
+Without it, the app works as before, with the **Your name** box.
+
+**Set up Discord** (you can use the Discord application that Kenku FM's bot already uses, or make a new one):
+
+1. In the [Discord developer portal](https://discord.com/developers/applications), open the application and go to **OAuth2**.
+2. Add a **redirect**: `https://<your-soundboard>/auth/discord/callback` (it must match exactly).
+3. Copy the **Client ID** and **Client Secret**. The client secret is not the bot token. Keep it private.
+4. To limit logins to one server: in Discord, turn on Developer Mode (Settings > Advanced), right-click the server
+   and choose **Copy Server ID**.
+
+**Set these variables** (in Portainer's stack environment, not in the repo):
+
+| Variable | Description |
+| --- | --- |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | From the OAuth2 page. |
+| `SESSION_SECRET` | A long random string, at least 32 characters (`openssl rand -hex 32`). Changing it logs everyone out. |
+| `PUBLIC_URL` | The address people use, e.g. `https://kenku.example.com`. Used for the redirect. |
+| `DISCORD_GUILD_ID` | _(optional)_ Only members of this Discord server can log in. Without it, any Discord account can. |
+| `REQUIRE_LOGIN` | _(optional)_ `true` (the default once login is set up) means only logged-in people can use the soundboard. `false` makes login optional: anyone can play with a typed name, and logging in replaces it with their Discord name. |
+| `SESSION_DAYS` | _(optional)_ How long a login lasts, 1 to 90 (default 7). |
+
+The first four turn login on. Setting only some of them, or `REQUIRE_LOGIN=true` / `DISCORD_GUILD_ID` without them, stops the app
+starting, with a message saying what's missing.
+
+- **Nicknames:** with `DISCORD_GUILD_ID`, people are asked for permission to see their membership of servers. It's used to check
+  they're in your server and to read their nickname there, and nothing else is kept. Without it, the Discord display name is used.
+- **Logins last until they expire:** someone who leaves the server can keep playing until their login runs out.
+  Use a shorter `SESSION_DAYS` if that matters, or change `SESSION_SECRET` to log everyone out.
+- **Use the HTTPS address:** login cookies are marked secure when `PUBLIC_URL` is HTTPS, so logging in from
+  `http://192.168.x.x:8787` won't work. Use the public address.
+- **Stays public:** the overlay (`/embed`) and the list of recent plays, because OBS can't log in. The page itself loads
+  for everyone, so it can show the login button.
+- **Overlay pictures:** logged-in people's Discord pictures show on the overlay. Add `avatars=off` to the overlay link to hide them.
 
 ## Favourites
 
@@ -129,7 +168,8 @@ The browser talks only to this server; the server forwards to Kenku:
 | `PUT /api/soundboard/play`     | `PUT /v1/soundboard/play`     |
 | `PUT /api/soundboard/stop`     | `PUT /v1/soundboard/stop`     |
 
-Also served by this app itself: `GET /api/activity` (recent plays) and `GET /embed` (the overlay).
+Also served by this app itself: `GET /api/activity` (recent plays), `GET /embed` (the overlay), `GET /api/me`
+(login status) and, with Discord login, `/auth/discord`, `/auth/discord/callback` and `POST /auth/logout`.
 
 The UI polls `/api/soundboard/playback` every 5s to keep the now-playing
 highlight current, and pauses polling entirely while the tab is hidden (phone
@@ -178,7 +218,7 @@ server icon and choosing **Copy Server ID**.
 
 ## Notes & limitations
 
-- **No auth.** Anyone on your LAN who can reach the app can control your
+- **No auth unless you set up Discord login** (see above). Without it, anyone who can reach the app can control your
   soundboard. That's fine for a home network; don't expose port 8787 to the
   internet.
 - **Soundboard only.** Kenku also exposes playlist (background music) endpoints;

@@ -17,7 +17,13 @@
         <button id="copyOverlay" class="copy-overlay" type="button" title="Copy the stream overlay link for OBS" aria-label="Copy the stream overlay link for OBS">🔗</button>
         <button id="stopAll" class="stop-all" type="button">Stop all</button>
       </div>
-      <label class="who">
+      <div id="account" class="account" hidden>
+        <img id="accountAvatar" alt="" hidden />
+        <span>Playing as <strong id="accountName"></strong></span>
+        <button id="logout" class="link" type="button">Log out</button>
+      </div>
+      <a id="loginBtn" class="login-btn" href="/auth/discord" hidden>Log in with Discord</a>
+      <label id="whoRow" class="who">
         Your name
         <input id="who" maxlength="30" autocomplete="off" placeholder="Shown on the stream overlay" />
       </label>

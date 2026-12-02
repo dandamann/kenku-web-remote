@@ -20,6 +20,16 @@ services:
       # (e.g. /home/me/Music/Sounds). Comma-separate several names for the same
       # folder (e.g. /home/... and /var/home/...). Leave empty to disable.
       SOUNDS_PREFIX: "${SOUNDS_PREFIX:-}"
+      # Optional Discord login. Set the first four to turn it on; see the README.
+      DISCORD_CLIENT_ID: "${DISCORD_CLIENT_ID:-}"
+      DISCORD_CLIENT_SECRET: "${DISCORD_CLIENT_SECRET:-}"
+      SESSION_SECRET: "${SESSION_SECRET:-}"
+      PUBLIC_URL: "${PUBLIC_URL:-}"
+      # Only members of this Discord server can log in (empty = any Discord account).
+      DISCORD_GUILD_ID: "${DISCORD_GUILD_ID:-}"
+      # true = must log in to use the soundboard (the default once login is set up).
+      REQUIRE_LOGIN: "${REQUIRE_LOGIN:-}"
+      SESSION_DAYS: "${SESSION_DAYS:-}"
       # Optional: address of the Bardic Inspiration app, linked from a bottom bar.
       BARDIC_URL: "${BARDIC_URL:-}"
     volumes:
