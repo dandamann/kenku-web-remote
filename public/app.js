@@ -3,6 +3,23 @@ const statusEl = document.getElementById("status");
 const stopAllBtn = document.getElementById("stopAll");
 const toastEl = document.getElementById("toast");
 
+const whoEl = document.getElementById("who");
+
+// The name shown on the stream overlay. Kept in this browser only.
+const NAME_KEY = "kenku-remote-name";
+try {
+  whoEl.value = localStorage.getItem(NAME_KEY) || "";
+} catch {
+  // Private mode: the name works for this visit but isn't remembered.
+}
+whoEl.addEventListener("input", () => {
+  try {
+    localStorage.setItem(NAME_KEY, whoEl.value.trim());
+  } catch {
+    // ignore
+  }
+});
+
 let soundsById = new Map(); // id -> full sound object
 let playing = new Set(); // ids currently playing (from Kenku)
 let pending = new Set(); // ids we just tapped, awaiting confirmation
@@ -273,7 +290,7 @@ async function toggle(id) {
     await api(`/api/soundboard/${isPlaying ? "stop" : "play"}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id }),
+      body: JSON.stringify({ id, who: whoEl.value }),
     });
     // Optimistically reflect the new state until the next poll confirms it.
     if (isPlaying) playing.delete(id);

@@ -51,8 +51,38 @@ KENKU_URL=http://127.0.0.1:3333 npm start
 | `SOUNDS_PREFIX` | _(off)_                         | The sounds folder as Kenku reports it, e.g. `/home/me/Music/Sounds`. Comma-separate several names for the same folder. Enables in-browser previews. |
 | `SOUNDS_HOST_PATH` | `./sounds`                    | Where that folder is mounted on the Docker host. Mounted read-only at `/sounds`. |
 | `BARDIC_URL` | _(off)_                          | Full `http(s)://` address of a Bardic Inspiration app. Shows a bottom bar linking to it. |
+| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | _(off)_ | Upstash Redis for the overlay's recent plays. Without them they're kept in memory. |
 | `PORT`      | `8787`                             | Port the web app listens on.            |
 | `HOST`      | `0.0.0.0`                          | Interface the web app binds to.         |
+
+## Stream overlay (OBS)
+
+`/embed` is a view-only page with a transparent background that shows who played which sound:
+"Dan played Fireball 🔥". In OBS, add a **Browser** source with the URL `https://<your-app>/embed`
+and a size of about 500 × 250.
+
+The name comes from the **Your name** box at the top of the main page. It's saved in that
+browser, so each person enters it once per device. Without a name, plays show as "Someone".
+Names aren't verified, so anyone can type any name. Only plays that Kenku accepted are shown,
+not stops, previews or failures.
+
+| URL | Result |
+| --- | --- |
+| `/embed` | The last 3 plays, each shown for 10 seconds |
+| `/embed?count=5` | Up to 5 at once (1 to 10) |
+| `/embed?seconds=20` | Keep each play up for 20 seconds (1 to 300) |
+| `/embed?refresh=1` | Check for new plays every second (default 2, up to 60) |
+| `/embed?background=00ff00` | Page colour (transparent by default) |
+| `/embed?card=000000cc` | Colour of the box behind each play |
+
+Colours are hex **without** `#` (3, 4, 6 or 8 digits), or a name such as `green`. Combine options with
+`&`, e.g. `/embed?count=5&seconds=20`. The overlay reloads itself when a new version is deployed.
+
+Recent plays are kept in memory by default, which is enough for one container. They're cleared when
+it restarts, which doesn't matter for an overlay. To keep them across restarts, set
+`KV_REST_API_URL` and `KV_REST_API_TOKEN` (or the `UPSTASH_REDIS_REST_*` names) for an Upstash Redis
+database. The newest 20 plays are kept for up to an hour, under the key `kenku:activity` (change it with `ACTIVITY_KEY`).
+Each open overlay reads Redis at most once a second, shared between overlays.
 
 ## Favourites
 
@@ -98,6 +128,8 @@ The browser talks only to this server; the server forwards to Kenku:
 | `GET /api/soundboard/playback` | `GET /v1/soundboard/playback` |
 | `PUT /api/soundboard/play`     | `PUT /v1/soundboard/play`     |
 | `PUT /api/soundboard/stop`     | `PUT /v1/soundboard/stop`     |
+
+Also served by this app itself: `GET /api/activity` (recent plays) and `GET /embed` (the overlay).
 
 The UI polls `/api/soundboard/playback` every 5s to keep the now-playing
 highlight current, and pauses polling entirely while the tab is hidden (phone

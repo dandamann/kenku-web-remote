@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
 
+import { createActivityStore, newEvent } from "./lib/activity.js";
 import { repairOpusTimestamps } from "./lib/opus.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -39,6 +40,7 @@ const SOUNDS_DIR = process.env.SOUNDS_DIR || "/sounds";
 const BARDIC_URL = /^https?:\/\//i.test(process.env.BARDIC_URL || "") ? process.env.BARDIC_URL : null;
 
 const fastify = Fastify({ logger: true });
+const activity = createActivityStore();
 
 fastify.register(fastifyStatic, {
   root: path.join(__dirname, "public"),
@@ -90,13 +92,50 @@ fastify.get("/api/soundboard/playback", async (_req, reply) => {
   reply.status(status).send(body);
 });
 
+// Sound titles for the activity overlay, looked up on the server so a client
+// can't make up what was played. Cached briefly; a failed lookup is not fatal.
+let titleCache = { at: 0, titles: new Map() };
+async function soundTitle(id) {
+  if (Date.now() - titleCache.at > 10_000) {
+    const { status, body } = await kenku("/v1/soundboard");
+    if (status === 200 && Array.isArray(body.sounds)) {
+      titleCache = { at: Date.now(), titles: new Map(body.sounds.map((s) => [s.id, s.title])) };
+    }
+  }
+  return titleCache.titles.get(id);
+}
+
+async function recordPlay(id, who) {
+  await activity.add(newEvent(who, await soundTitle(id)));
+}
+
 fastify.put("/api/soundboard/play", async (req, reply) => {
   const { status, body } = await kenku("/v1/soundboard/play", {
     method: "PUT",
     body: JSON.stringify({ id: req.body?.id }),
   });
+  // Only plays that Kenku accepted count. Recording happens after the reply is
+  // queued, so a slow or broken store never delays a sound.
+  if (status < 300) {
+    recordPlay(req.body?.id, req.body?.who).catch((err) => req.log.error(err, "could not record play"));
+  }
   reply.status(status).send(body);
 });
+
+// Recent plays, newest first, for the /embed overlay. "now" is the server's clock,
+// so the overlay can age events without trusting the viewer's clock.
+fastify.get("/api/activity", async (req, reply) => {
+  try {
+    const events = await activity.recent();
+    reply.header("cache-control", "no-store");
+    return { now: Date.now(), events: events.slice(0, 10) };
+  } catch (err) {
+    req.log.error(err, "could not read activity");
+    return reply.status(503).send({ message: "Activity is unavailable." });
+  }
+});
+
+fastify.get("/embed", (_req, reply) => reply.sendFile("embed.html"));
 
 fastify.put("/api/soundboard/stop", async (req, reply) => {
   const { status, body } = await kenku("/v1/soundboard/stop", {
@@ -172,5 +211,5 @@ fastify.listen({ port: PORT, host: HOST }, (err, address) => {
     fastify.log.error(err);
     process.exit(1);
   }
-  fastify.log.info(`kenku-web-remote serving on ${address}, proxying to ${KENKU_URL}`);
+  fastify.log.info(`kenku-web-remote serving on ${address}, proxying to ${KENKU_URL} (activity stored in ${activity.kind})`);
 });

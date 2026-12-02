@@ -284,3 +284,23 @@ body:has(.app-switcher:not([hidden])) {
   border-top:3px solid transparent; color:var(--muted); font-size:.95rem; font-weight:600; text-decoration:none; }
 .app-switcher[hidden] { display:none; }
 .app-switcher a[aria-current] { border-top-color:var(--accent); color:var(--text); }
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.who input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid #3a3652;
+  border-radius: 8px;
+  background: var(--panel-hi);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem; /* 16px stops iOS zooming in on focus */
+}
